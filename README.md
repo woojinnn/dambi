@@ -169,6 +169,31 @@ fix-everything counterpart (`cargo fmt` + `clippy --fix` + `yarn lint`).
 > cd registryV2 && npm ci && npm run build
 > ```
 
+### Registry manifest validation
+
+For manifest-only changes, edit the source files under
+`registryV2/manifests/`, then validate from the registry workspace:
+
+```bash
+cd registryV2
+npm ci
+npm run check:manifest
+npm run check:surface
+```
+
+Generated outputs are build artifacts. Do not hand-edit
+`registryV2/index/`, `registryV2/bundles/`, `registryV2/contexts/`, or
+`registryV2/signatures/`; rerun the registry build or validation command
+instead.
+
+Example failure and fix:
+
+- If `npm run check:manifest` reports a missing or invalid
+  `representative_source_ref`, update the affected manifest source in
+  `registryV2/manifests/` with the correct representative reference.
+- Rerun `npm run check:manifest` and include the passing command in the PR
+  verification notes.
+
 ### WASM artifact
 
 ```bash
