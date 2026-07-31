@@ -15,6 +15,8 @@ import { ensureLoaded as ensureNotifySettings, shouldWarnModal } from "./notify-
 import { refreshBadge } from "./mascot-badge";
 import { appendStateDelta } from "./state-delta-storage";
 import { appendDiagnosisContext } from "./diagnosis-context-storage";
+import { lookupGiwaSafety } from "./giwa/onchain-registry";
+import { enrichVerdictWithGiwa } from "./giwa/verdict-enrichment";
 import { EngineError, evaluateActionV2, planActionRpcV2 } from "./wasm-bridge";
 import {
   dispatchCallsV2,
@@ -256,7 +258,28 @@ async function decideInner(
       // after the fact — even if no one was watching and the SW later evicts.
       await captureTimeout(message.requestId, txSummaryForDiag(message));
     }
-    const { verdict } = lifecycle;
+    // GIWA-only, additive: read the on-chain safety registry and fold what it says into
+    // the verdict. This is the one fact source that does not go through the registry
+    // proxy or the policy-rpc host, so it still answers when those are unreachable.
+    // `enrichVerdictWithGiwa` can only ever add caution — see that module for why a
+    // `safe` label is never allowed to soften a local block. Any failure yields null and
+    // leaves the verdict untouched.
+    let verdict = lifecycle.verdict;
+    {
+      const { contract, selector } = inferContractSelector(message);
+      const chainId = (message.data as { chainId?: number | string }).chainId;
+      const giwa = await lookupGiwaSafety(chainId, contract?.addr, selector?.sig);
+      if (giwa) {
+        console.info("[Dambi] giwa.registry hit", {
+          requestId: message.requestId,
+          to: contract?.addr,
+          selector: selector?.sig,
+          risk: giwa.risk,
+          uid: giwa.uid,
+        });
+        verdict = enrichVerdictWithGiwa(verdict, giwa);
+      }
+    }
 
     // 표시 전용 advisory 데스크톱 알림 — 라이브 위험(fail|warn) verdict 에서만.
     // fire-and-forget: `ok`·confirm 창·`dambi:verdict-decision` 채널 어디에도
