@@ -98,7 +98,7 @@
       "signature": "initiateWithdrawal(address,uint256,bytes)",
       "risk": 2,
       "plainText": "이더리움(L1)으로 출금을 시작합니다. 챌린지 기간이 끝나야 L1에서 찾을 수 있어 즉시 도착하지 않습니다.",
-      "source": "L2ToL1MessagePasser predeploy, GIWA 최다 트래픽 컨트랙트"
+      "source": "L2ToL1MessagePasser predeploy — 누적 700만 건 이상 호출 (2026-07-31 익스플로러 실측)"
     },
     {
       "chainId": 91342,
@@ -168,7 +168,7 @@
       "signature": "deposit()",
       "risk": 1,
       "plainText": "ETH를 GIWA WETH로 바꿉니다. 자산이 밖으로 나가지 않습니다.",
-      "source": "WETH predeploy, GIWA 트래픽 2위 컨트랙트"
+      "source": "WETH predeploy — 누적 17만 건 이상 호출 (2026-07-31 익스플로러 실측)"
     },
     {
       "chainId": 91342,
@@ -178,7 +178,7 @@
       "signature": "withdraw(uint256)",
       "risk": 1,
       "plainText": "GIWA WETH를 다시 ETH로 바꿉니다. 자산이 밖으로 나가지 않습니다.",
-      "source": "WETH predeploy, GIWA 트래픽 2위 컨트랙트"
+      "source": "WETH predeploy — 누적 17만 건 이상 호출 (2026-07-31 익스플로러 실측)"
     },
     {
       "chainId": 91342,
