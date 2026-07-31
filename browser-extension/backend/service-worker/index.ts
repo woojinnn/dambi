@@ -334,6 +334,12 @@ interface WeeklySummaryRequest {
 interface OpenDashboardRequest {
   type: "DAMBI_OPEN_DASHBOARD";
 }
+/** ⑤ 알림 미리보기 — scenario별 더미 알림을 강제로 띄운다(표시 테스트 전용). */
+interface TestNotifyRequest {
+  type: "DAMBI_TEST_NOTIFY";
+  scenario: string;
+  tabId?: number;
+}
 /** ② 마스코트 배지 — 팝업 열림 = 알람 확인. 발바닥/카운트를 초기화한다. */
 interface BadgeSeenRequest {
   type: "DAMBI_BADGE_SEEN";
@@ -466,6 +472,7 @@ type PopupRequest =
   | DambiDeleteWalletRequest
   | WeeklySummaryRequest
   | OpenDashboardRequest
+  | TestNotifyRequest
   | BadgeSeenRequest
   | CedarValidateRequest
   | CedarTestRequest
@@ -723,6 +730,49 @@ async function runWeeklySummary(force: boolean, tabId?: number) {
   return counts;
 }
 
+/**
+ * ⑤ 알림 미리보기 — 라이브 위험 거래가 없어도 각 알림(의심 거래/승인 권한/주간
+ * 요약/세션 만료)을 더미 카피로 강제 표시한다. 실제 보호 동작과 무관(표시 테스트).
+ * force=true 로 게이팅을 건너뛴다. tabId 는 토스트를 지금 보는 탭에 띄우기 위함.
+ */
+async function runTestNotify(scenario: string, tabId?: number): Promise<void> {
+  if (scenario === "summary") {
+    await runWeeklySummary(true, tabId);
+    return;
+  }
+  if (scenario === "session-expired") {
+    // 세션 만료는 OS 알림만(토스트 시나리오 없음).
+    await pushDesktopNotification("session-expired", "system", undefined, undefined, true);
+    return;
+  }
+  // tx / approval — 실제 verdict 처럼 보이도록 샘플 사유·네트워크 줄을 넣는다.
+  const sample =
+    scenario === "approval"
+      ? {
+          sev: "fail" as NotifySeverity,
+          body: "Uniswap V3에 준 USDC 무제한 승인이 위험 컨트랙트로 표시됐어요.",
+          context: "백그라운드 모니터링 · Ethereum Mainnet",
+        }
+      : {
+          sev: "warn" as NotifySeverity,
+          body: "상호작용한 주소(0x7a3f…9c21)가 위험 목록과 일치해요.",
+          context: "백그라운드 모니터링 · Ethereum Mainnet",
+        };
+  await pushToastToActiveTab(
+    scenario,
+    { body: sample.body, context: sample.context },
+    true,
+    tabId,
+  );
+  await pushDesktopNotification(
+    scenario,
+    sample.sev,
+    undefined,
+    { message: sample.body, contextMessage: sample.context },
+    true,
+  );
+}
+
 // ⑤ 주간 요약 자동화 — 주 1회(10080분) alarm. 설치/브라우저 시작 시 없을 때만
 // 생성(이미 있으면 get 으로 확인해 타이머 리셋 회피). 발사 시 force=false 로
 // 설정 게이팅(ribbon·desk=all)을 존중. alarms 권한/지원 없으면 조용히 스킵.
@@ -789,6 +839,19 @@ Browser.runtime.onMessage.addListener(
     if (req.type === "DAMBI_OPEN_DASHBOARD") {
       openDashboardFromNotification();
       sendResponse({ ok: true, data: null });
+      return true;
+    }
+
+    // ⑤ 알림 미리보기(설정 → 알림 테스트). scenario별 더미 알림 강제 표시.
+    if (req.type === "DAMBI_TEST_NOTIFY") {
+      void runTestNotify(req.scenario ?? "tx", req.tabId)
+        .then(() => sendResponse({ ok: true, data: null }))
+        .catch((err: unknown) =>
+          sendResponse({
+            ok: false,
+            error: { kind: "test_notify_failed", message: String(err) },
+          }),
+        );
       return true;
     }
 

@@ -426,6 +426,24 @@
     return send("DAMBI_WEEKLY_SUMMARY", { tabId });
   }
 
+  // 알림 미리보기 — scenario별(tx/approval/summary/session-expired) 더미 알림을
+  // OS+토스트(+대시보드)로 띄운다. 실제 보호 동작과 무관한 표시 테스트.
+  // 토스트가 지금 보는 탭에 뜨도록 활성 탭 id 를 같이 보낸다.
+  async function testNotify(scenario) {
+    let tabId;
+    try {
+      const tabs = await new Promise((res) => {
+        if (chrome && chrome.tabs && chrome.tabs.query) {
+          chrome.tabs.query({ active: true, currentWindow: true }, res);
+        } else res([]);
+      });
+      tabId = tabs && tabs[0] ? tabs[0].id : undefined;
+    } catch (e) {
+      /* SW 폴백 */
+    }
+    return send("DAMBI_TEST_NOTIFY", { scenario, tabId });
+  }
+
   /* ---------- defaults (loadState 실패 시 폴백) ---------- */
   function defaults() {
     const zero = "0x0000000000000000000000000000000000000000";
@@ -563,6 +581,7 @@
     saveSettings,
     onSettingsChange,
     weeklySummary,
+    testNotify,
     shortAddr,
     isAddressShape,
     checksumWarn,
