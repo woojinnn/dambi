@@ -400,17 +400,9 @@ function renderSettingsOverlay() {
       '</div>' +
       '<div class="pc-set-sec">알림 테스트</div>' +
       '<div class="pc-set-rows">' +
-        '<div class="pc-set-row"><div class="rl"><div class="rt">의심 거래</div><div class="rs">위험 주소와 상호작용 감지 (warn)</div></div>' +
-          '<button class="pc-mini" data-notify="tx">보내기</button></div>' +
-        '<div class="pc-set-row"><div class="rl"><div class="rt">승인 권한</div><div class="rs">위험 무제한 승인 감지 (fail)</div></div>' +
-          '<button class="pc-mini" data-notify="approval">보내기</button></div>' +
-        '<div class="pc-set-row"><div class="rl"><div class="rt">이번 주 요약</div><div class="rs">최근 7일 위험 요약</div></div>' +
-          '<button class="pc-mini" data-notify="summary">보내기</button></div>' +
-        '<div class="pc-set-row"><div class="rl"><div class="rt">세션 만료</div><div class="rs">로그인 만료 (OS 알림만)</div></div>' +
-          '<button class="pc-mini" data-notify="session-expired">보내기</button></div>' +
-      '</div>' +
-      '<div class="pc-set-rows">' +
-        '<div class="pc-set-row"><div class="rl"><div class="rt">알림이 안 떠요?</div><div class="rs">의심 거래·승인 권한 알림은 평소엔 <b>실제 위험 거래 때 자동</b>으로 떠요(여긴 미리보기). OS 알림이 안 보이면 macOS <b>시스템 설정 › 알림 › Google Chrome</b>을 켜고(목록에 둘이면 둘 다), 집중 모드도 끄세요. 토스트는 <b>일반 웹사이트</b>에서만 떠요.</div></div></div>' +
+        '<div class="pc-set-row"><div class="rl"><div class="rt">이번 주 요약</div><div class="rs">최근 7일 위험 요약 알림 보내기</div></div>' +
+          '<button class="pc-mini" id="setWeekly">보내기</button></div>' +
+        '<div class="pc-set-row"><div class="rl"><div class="rt">알림이 안 떠요?</div><div class="rs">macOS <b>시스템 설정 › 알림 › Google Chrome</b>이 켜져 있는지 확인하세요(목록에 “Google Chrome”이 둘이면 둘 다 켜기). 집중 모드(방해금지)도 끄고, Chrome 업데이트 직후엔 <b>⌘Q</b>로 완전히 종료한 뒤 다시 열면 해결돼요.</div></div></div>' +
       '</div>' +
       '<div class="pc-set-sec">계정</div>' +
       '<div class="pc-set-acct">' +
@@ -439,15 +431,16 @@ function renderSettingsOverlay() {
     state.settings.preset = currentPreset();
     S.saveSettings(state.settings); renderSettingsOverlay();
   }));
-  ovl.querySelectorAll("[data-notify]").forEach((btn) => btn.addEventListener("click", async () => {
+  ovl.querySelector("#setWeekly").addEventListener("click", async () => {
+    const btn = ovl.querySelector("#setWeekly");
     const prev = btn.textContent;
     btn.disabled = true; btn.textContent = "보내는 중…";
     try {
-      if (S.testNotify) await S.testNotify(btn.dataset.notify);
+      if (S.weeklySummary) await S.weeklySummary();
       btn.textContent = "보냄 ✓";
     } catch (e) { btn.textContent = "실패"; }
     setTimeout(() => { btn.disabled = false; btn.textContent = prev; }, 1600);
-  }));
+  });
   ovl.querySelector("#setLogout").addEventListener("click", () => doLogout(ovl.querySelector("#setLogout")));
   ovl.querySelector("#setReset").addEventListener("click", () => { openConfirmReset(); });
 }
