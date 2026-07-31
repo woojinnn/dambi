@@ -1,0 +1,19 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc = "0.8.24"
+optimizer = true
+optimizer_runs = 200
+
+# Publish.s.sol reads the entry list; the tests read the same file so the encoding is
+# checked against the real data rather than a fixture. Read-only, scoped to data/.
+fs_permissions = [{ access = "read", path = "./data" }]
+
+[rpc_endpoints]
+giwa_sepolia = "https://sepolia-rpc.giwa.io"
+
+# No [etherscan] block on purpose. GIWA (91342) is not in foundry's built-in chain list,
+# and configuring it here makes every `forge script` fail with "Chain 91342 not supported"
+# before it even runs. Verification is a separate `forge verify-contract` invocation that
+# takes the Blockscout endpoint on the command line — see README.

@@ -1,0 +1,194 @@
+{
+  "schema": "uint256 chainId,address target,bytes4 selector,uint8 risk,string label,string signature,string plainText",
+  "risk": { "0": "Unknown", "1": "Safe", "2": "Caution", "3": "Danger" },
+  "notes": [
+    "Every selector here is reproducible: `bash scripts/verify-entries.sh` recomputes each one",
+    "from its signature with `cast sig` and fails on any mismatch.",
+    "",
+    "global[]  — registered with target == address(0). Keyed by selector alone because these",
+    "            hazards are properties of the action, not of any one address or chain, so they",
+    "            apply to every token and NFT on GIWA without being enumerated. Sourced from",
+    "            registryV2/manifests/standard/ (14 manifests collapse to 10 unique selectors:",
+    "            approve, transferFrom and setApprovalForAll are shared across ERC-20/721/1155).",
+    "",
+    "chain[]   — GIWA system contracts. These take priority over the global tier, which is what",
+    "            lets `withdraw(uint256)` read as a plain WETH unwrap on the WETH predeploy while",
+    "            still carrying its generic meaning everywhere else."
+  ],
+
+  "global": [
+    {
+      "selector": "0x095ea7b3",
+      "signature": "approve(address,uint256)",
+      "risk": 3,
+      "plainText": "이 앱이 당신의 토큰을 대신 꺼내 쓸 수 있게 허용합니다. 허용 한도를 확인하세요.",
+      "source": "standard/erc20/approve@1.0.0, standard/erc721/approve@1.0.0"
+    },
+    {
+      "selector": "0x23b872dd",
+      "signature": "transferFrom(address,address,uint256)",
+      "risk": 2,
+      "plainText": "승인받은 제3자가 토큰을 옮깁니다. 보내는 주소가 본인 지갑이 맞는지 확인하세요.",
+      "source": "standard/erc20/transferFrom@1.0.0, standard/erc721/transferFrom@1.0.0"
+    },
+    {
+      "selector": "0x2e1a7d4d",
+      "signature": "withdraw(uint256)",
+      "risk": 1,
+      "plainText": "WETH를 다시 ETH로 바꿉니다.",
+      "source": "standard/weth/withdraw@1.0.0"
+    },
+    {
+      "selector": "0x42842e0e",
+      "signature": "safeTransferFrom(address,address,uint256)",
+      "risk": 2,
+      "plainText": "NFT 한 개의 소유권이 넘어갑니다. 받는 주소를 확인하세요.",
+      "source": "standard/erc721/safeTransferFrom@1.0.0"
+    },
+    {
+      "selector": "0xa22cb465",
+      "signature": "setApprovalForAll(address,bool)",
+      "risk": 3,
+      "plainText": "이 컬렉션의 NFT 전부를 상대가 언제든 가져갈 수 있게 됩니다.",
+      "source": "standard/erc721/setApprovalForAll@1.0.0, standard/erc1155/setApprovalForAll@1.0.0, standard/nft/set-approval-for-all@1.0.0"
+    },
+    {
+      "selector": "0xa9059cbb",
+      "signature": "transfer(address,uint256)",
+      "risk": 2,
+      "plainText": "토큰을 보냅니다. 받는 주소를 확인하세요. 보내면 되돌릴 수 없습니다.",
+      "source": "standard/erc20/transfer@1.0.0"
+    },
+    {
+      "selector": "0xb88d4fde",
+      "signature": "safeTransferFrom(address,address,uint256,bytes)",
+      "risk": 2,
+      "plainText": "NFT 한 개의 소유권이 넘어갑니다. 받는 주소를 확인하세요.",
+      "source": "standard/erc721/safeTransferFromWithData@1.0.0"
+    },
+    {
+      "selector": "0xd0e30db0",
+      "signature": "deposit()",
+      "risk": 1,
+      "plainText": "ETH를 WETH로 바꿉니다.",
+      "source": "standard/weth/deposit@1.0.0"
+    },
+    {
+      "selector": "0xd505accf",
+      "signature": "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+      "risk": 3,
+      "plainText": "가스 없이 서명만으로 토큰 사용 권한을 넘깁니다. 피싱에 자주 쓰이는 방식입니다.",
+      "source": "standard/erc20/permit@1.0.0"
+    },
+    {
+      "selector": "0xf242432a",
+      "signature": "safeTransferFrom(address,address,uint256,uint256,bytes)",
+      "risk": 2,
+      "plainText": "보유한 토큰/NFT를 옮깁니다. 받는 주소와 수량을 확인하세요.",
+      "source": "standard/erc1155/safeTransferFrom@1.0.0"
+    }
+  ],
+
+  "chain": [
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000016",
+      "label": "GIWA L1 출금",
+      "selector": "0xc2b3e5ac",
+      "signature": "initiateWithdrawal(address,uint256,bytes)",
+      "risk": 2,
+      "plainText": "이더리움(L1)으로 출금을 시작합니다. 챌린지 기간이 끝나야 L1에서 찾을 수 있어 즉시 도착하지 않습니다.",
+      "source": "L2ToL1MessagePasser predeploy, GIWA 최다 트래픽 컨트랙트"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000010",
+      "label": "GIWA 공식 브리지",
+      "selector": "0x32b7006d",
+      "signature": "withdraw(address,uint256,uint32,bytes)",
+      "risk": 2,
+      "plainText": "공식 브리지로 L1 출금을 시작합니다. 챌린지 기간이 끝나야 L1에서 찾을 수 있습니다.",
+      "source": "L2StandardBridge predeploy"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000010",
+      "label": "GIWA 공식 브리지",
+      "selector": "0xa3a79548",
+      "signature": "withdrawTo(address,address,uint256,uint32,bytes)",
+      "risk": 3,
+      "plainText": "L1의 지정한 주소로 출금합니다. 받는 주소가 본인 것이 맞는지 반드시 확인하세요.",
+      "source": "L2StandardBridge predeploy"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000010",
+      "label": "GIWA 공식 브리지",
+      "selector": "0x09fc8843",
+      "signature": "bridgeETH(uint32,bytes)",
+      "risk": 2,
+      "plainText": "ETH를 L1으로 보냅니다. 챌린지 기간이 끝나야 L1에서 찾을 수 있습니다.",
+      "source": "L2StandardBridge predeploy"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000010",
+      "label": "GIWA 공식 브리지",
+      "selector": "0xe11013dd",
+      "signature": "bridgeETHTo(address,uint32,bytes)",
+      "risk": 3,
+      "plainText": "ETH를 L1의 지정한 주소로 보냅니다. 받는 주소가 본인 것이 맞는지 반드시 확인하세요.",
+      "source": "L2StandardBridge predeploy"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000010",
+      "label": "GIWA 공식 브리지",
+      "selector": "0x87087623",
+      "signature": "bridgeERC20(address,address,uint256,uint32,bytes)",
+      "risk": 2,
+      "plainText": "토큰을 L1으로 보냅니다. 챌린지 기간이 끝나야 L1에서 찾을 수 있습니다.",
+      "source": "L2StandardBridge predeploy"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000010",
+      "label": "GIWA 공식 브리지",
+      "selector": "0x540abf73",
+      "signature": "bridgeERC20To(address,address,address,uint256,uint32,bytes)",
+      "risk": 3,
+      "plainText": "토큰을 L1의 지정한 주소로 보냅니다. 받는 주소가 본인 것이 맞는지 반드시 확인하세요.",
+      "source": "L2StandardBridge predeploy"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000006",
+      "label": "GIWA WETH",
+      "selector": "0xd0e30db0",
+      "signature": "deposit()",
+      "risk": 1,
+      "plainText": "ETH를 GIWA WETH로 바꿉니다. 자산이 밖으로 나가지 않습니다.",
+      "source": "WETH predeploy, GIWA 트래픽 2위 컨트랙트"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000006",
+      "label": "GIWA WETH",
+      "selector": "0x2e1a7d4d",
+      "signature": "withdraw(uint256)",
+      "risk": 1,
+      "plainText": "GIWA WETH를 다시 ETH로 바꿉니다. 자산이 밖으로 나가지 않습니다.",
+      "source": "WETH predeploy, GIWA 트래픽 2위 컨트랙트"
+    },
+    {
+      "chainId": 91342,
+      "target": "0x4200000000000000000000000000000000000007",
+      "label": "GIWA 메시지 전달",
+      "selector": "0x3dbb202b",
+      "signature": "sendMessage(address,bytes,uint32)",
+      "risk": 2,
+      "plainText": "L1의 컨트랙트로 임의의 명령을 보냅니다. 명령 내용은 해석되지 않았으니 보낸 앱을 신뢰할 때만 진행하세요.",
+      "source": "L2CrossDomainMessenger predeploy"
+    }
+  ]
+}

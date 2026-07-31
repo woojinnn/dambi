@@ -1,0 +1,17 @@
+# Foundry build output
+out/
+cache/
+
+# forge script run records — contain the broadcasting address and tx hashes
+broadcast/
+
+# Generated multiAttest calldata (reproducible: forge script script/PrintCalldata.s.sol)
+out-calldata/
+
+# Collected evidence runs
+evidence-*.txt
+
+# Foundry dependencies — installed with `forge install`, see README.
+# Vendoring them would bury the 13 files that are actually this project's work
+# under 60+ files of library source in every diff.
+lib/
