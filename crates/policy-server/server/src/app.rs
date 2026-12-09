@@ -668,28 +668,89 @@ fn price_rpc_urls() -> HashMap<String, String> {
     urls
 }
 
-/// Chainalysis sanctions-list address `0x40C5…c8fb` is the canonical on-chain
-/// oracle on Ethereum mainnet (verified contract; `name()` = "Chainalysis
-/// sanctions oracle"). v1 is mainnet-only — the `EigenLayer` delegation chain.
+/// Legacy Chainalysis sanctions-list address `0x40C5…c8fb` on Ethereum mainnet
+/// (verified contract; `name()` = "Chainalysis sanctions oracle").
+/// Note: Chainalysis stopped updating this contract in March 2026; set
+/// `POLICY_SANCTIONS_API_URL` (HTTPS, e.g. `https://eaglevirtual.com`) for
+/// post-March 2026 sanctions coverage across EVM chains.
 const CHAINALYSIS_ORACLE_MAINNET: &str = "0x40c57923924b5c5c5455c48d93317139addac8fb";
+const MAX_SANCTIONS_API_BYTES: usize = 64 * 1024;
 
-/// On-chain sanctions screen for [`SanctionsScreen`], backed by the Chainalysis
-/// oracle (`isSanctioned(address)`). Reads the Ethereum-mainnet JSON-RPC URL from
-/// `POLICY_SANCTIONS_RPC_URL`; when unset the screen returns `None` (screen
-/// unavailable → the optional `address.sanctions` call fail-opens, so a
-/// deployment without an RPC stays dormancy-safe). The `eth_call` is hard-bounded
-/// (1.5 s) so a slow/dead RPC degrades to `None`, never blocking the verdict.
-/// Honest limit: the oracle is bool-only (no list/label/timestamp) and lags OFAC
-/// designations — a `true` is high-signal, a `false` is NOT an authoritative
-/// "clean".
+/// Parse a `GET /v1/check/{address}?only=sanctions` payload.
+/// Returns `None` (screen unavailable) unless `sanctions.complete == true` and
+/// `sanctions.status` is `SANCTIONED`, `NONE`, or `UNSANCTIONED`.
+fn parse_sanctions_api_response(val: &serde_json::Value) -> Option<bool> {
+    let sanctions = val.get("sanctions")?;
+    if sanctions.get("complete").and_then(serde_json::Value::as_bool) != Some(true) {
+        return None;
+    }
+    match sanctions.get("status").and_then(serde_json::Value::as_str)? {
+        "SANCTIONED" => Some(true),
+        "NONE" | "UNSANCTIONED" => Some(false),
+        _ => None,
+    }
+}
+
+/// Sanctions screen for [`SanctionsScreen`].
+///
+/// When `POLICY_SANCTIONS_API_URL` is set (HTTPS base URL), queries
+/// `GET {base}/v1/check/{address}?only=sanctions` (with optional server-side
+/// `POLICY_SANCTIONS_API_KEY` Bearer header) across any EVM chain. Otherwise
+/// falls back to the legacy Chainalysis on-chain oracle on Ethereum mainnet via
+/// `POLICY_SANCTIONS_RPC_URL` (stopped updating March 2026). Every external call
+/// is hard-bounded (1.5 s) and degrades to `None` on failure or incomplete
+/// coverage so a slow/dead upstream never blocks verdicts.
 struct ChainalysisSanctionsOracle {
     client: reqwest::Client,
     rpc_url: Option<String>,
+    api_url: Option<String>,
+    api_key: Option<String>,
+}
+
+impl ChainalysisSanctionsOracle {
+    async fn check_http_api(&self, address: &str) -> Option<bool> {
+        let origin = self.api_url.as_deref()?.trim().trim_end_matches('/');
+        if !origin.starts_with("https://") {
+            return None;
+        }
+        // Validate bare 0x-prefixed 40-hex EVM address before interpolating path.
+        if address.len() != 42
+            || !address.starts_with("0x")
+            || !address[2..].bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        let url = format!("{origin}/v1/check/{address}?only=sanctions");
+        let mut req = self
+            .client
+            .get(&url)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .timeout(std::time::Duration::from_millis(1500));
+        if let Some(key) = self.api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
+            req = req.bearer_auth(key);
+        }
+        let mut resp = req.send().await.ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let mut buf = Vec::new();
+        while let Some(chunk) = resp.chunk().await.ok()? {
+            if buf.len().saturating_add(chunk.len()) > MAX_SANCTIONS_API_BYTES {
+                return None;
+            }
+            buf.extend_from_slice(&chunk);
+        }
+        let val: serde_json::Value = serde_json::from_slice(&buf).ok()?;
+        parse_sanctions_api_response(&val)
+    }
 }
 
 #[async_trait::async_trait]
 impl SanctionsScreen for ChainalysisSanctionsOracle {
     async fn is_sanctioned(&self, chain_id: i64, address: &str) -> Option<bool> {
+        if self.api_url.is_some() {
+            return self.check_http_api(address).await;
+        }
         if chain_id != 1 {
             return None; // v1: Ethereum mainnet only (the EigenLayer chain).
         }
@@ -1557,6 +1618,12 @@ async fn evaluate_handler(
     let sanctions = ChainalysisSanctionsOracle {
         client: reqwest::Client::new(),
         rpc_url: std::env::var("POLICY_SANCTIONS_RPC_URL").ok(),
+        api_url: std::env::var("POLICY_SANCTIONS_API_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty()),
+        api_key: std::env::var("POLICY_SANCTIONS_API_KEY")
+            .ok()
+            .filter(|v| !v.trim().is_empty()),
     };
     let floor = AlchemyFloorOracle {
         client: reqwest::Client::new(),
@@ -2496,5 +2563,40 @@ mod tests {
             hf.is_finite() && hf > 0.0 && hf < 100_000.0,
             "post-action HF for a live Aave borrower should be sane positive, got {hf}"
         );
+    }
+
+    #[test]
+    fn parse_sanctions_api_response_handles_valid_and_incomplete() {
+        assert_eq!(
+            parse_sanctions_api_response(&json!({
+                "sanctions": { "complete": true, "status": "SANCTIONED", "listed_by": ["ofac"] }
+            })),
+            Some(true)
+        );
+        assert_eq!(
+            parse_sanctions_api_response(&json!({
+                "sanctions": { "complete": true, "status": "NONE", "listed_by": [] }
+            })),
+            Some(false)
+        );
+        assert_eq!(
+            parse_sanctions_api_response(&json!({
+                "sanctions": { "complete": true, "status": "UNSANCTIONED" }
+            })),
+            Some(false)
+        );
+        assert_eq!(
+            parse_sanctions_api_response(&json!({
+                "sanctions": { "complete": false, "status": "NONE" }
+            })),
+            None
+        );
+        assert_eq!(
+            parse_sanctions_api_response(&json!({
+                "sanctions": { "complete": true, "status": "UNKNOWN" }
+            })),
+            None
+        );
+        assert_eq!(parse_sanctions_api_response(&json!({})), None);
     }
 }
